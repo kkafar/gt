@@ -1,7 +1,6 @@
-use std::fs;
+use std::path::Path;
 
 use anyhow::{Result, anyhow};
-use directories::ProjectDirs;
 use log::LevelFilter;
 use log4rs::{
     Handle,
@@ -25,15 +24,9 @@ const LOG_ROLLOVER_PATTERN: &str = "logfile.{}.log";
 ///
 /// Returns the active log4rs handle so the caller can keep it alive for the
 /// duration of the program.
-pub fn configure_logging(level: Option<LevelFilter>) -> Result<Handle> {
+pub fn configure_logging(state_dir: &Path, level: Option<LevelFilter>) -> Result<Handle> {
     let level = level.unwrap_or(LevelFilter::Info);
 
-    let project_dirs =
-        ProjectDirs::from("", "", "gt").ok_or_else(|| anyhow!("missing XDG directories"))?;
-    let state_dir = project_dirs
-        .state_dir()
-        .unwrap_or_else(|| project_dirs.data_dir());
-    fs::create_dir_all(state_dir)?;
     let log_path = state_dir.join(LOG_FILE_NAME);
     let roll_pattern_path = state_dir.join(LOG_ROLLOVER_PATTERN);
     let roll_pattern = roll_pattern_path

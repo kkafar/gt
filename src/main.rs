@@ -11,10 +11,9 @@ mod logging;
 fn main() -> Result<()> {
     let cli = cli::Cli::parse();
 
-    let _guard = logging::configure_logging(cli.log_level)?;
-    log::info!("gt start");
-
     let cfg = config::Config::from_cli(&cli)?;
+    let _guard = logging::configure_logging(cfg.state_dir(), cli.log_level)?;
+    log::info!("gt start");
 
     if let Err(err) = cli.command.handle(&cfg) {
         log::error!("Command failed with error: {err}");
