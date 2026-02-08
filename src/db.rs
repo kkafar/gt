@@ -4,14 +4,18 @@ use anyhow::{Context, Result, anyhow};
 use diesel::OptionalExtension;
 use diesel::SelectableHelper;
 use diesel::prelude::*;
+use diesel::result::{DatabaseErrorKind, Error as DieselError};
 use diesel::sqlite::SqliteConnection;
 use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
 
 pub mod models;
 pub mod schema;
 
+use crate::error::AppError;
 use models::{Bookmark, BookmarkChangeset, NewBookmark};
 use schema::bookmarks;
+
+type DbResult<T> = std::result::Result<T, AppError>;
 
 pub const MIGRATIONS: EmbeddedMigrations = embed_migrations!("migrations");
 
@@ -36,25 +40,35 @@ impl Database {
     }
 
     /// Insert a new bookmark row. Returns the created bookmark.
-    pub fn insert_bookmark(&mut self, alias_value: &str, path_value: &Path) -> Result<Bookmark> {
+    pub fn insert_bookmark(&mut self, alias_value: &str, path_value: &Path) -> DbResult<Bookmark> {
         let ts = current_timestamp();
+        let path = path_value
+            .to_str()
+            .ok_or_else(|| AppError::InvalidPath(path_value.to_path_buf()))?
+            .to_owned();
+
         let new_row = NewBookmark {
             alias: alias_value.to_owned(),
-            path: path_to_string(path_value)?,
+            path,
             access_count: 0,
             created_at: ts,
             updated_at: ts,
         };
 
-        diesel::insert_into(bookmarks::table)
+        let bookmark = diesel::insert_into(bookmarks::table)
             .values(&new_row)
             .returning(Bookmark::as_returning())
             .get_result(self.conn())
-            .with_context(|| format!("failed inserting alias `{}`", alias_value))
-            .map(|bookmark| {
-                log::info!("Inserted bookmark `{alias_value}` -> {}", bookmark.path);
-                bookmark
-            })
+            .map_err(|err| match err {
+                DieselError::DatabaseError(DatabaseErrorKind::UniqueViolation, _) => {
+                    AppError::AliasExists(alias_value.to_owned())
+                }
+                err => AppError::from(err),
+            })?;
+
+        log::info!("Inserted bookmark `{alias_value}` -> {}", bookmark.path);
+
+        Ok(bookmark)
     }
 
     /// Delete a bookmark by alias. Returns number of rows removed (0 or 1).

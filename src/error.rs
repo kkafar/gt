@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use diesel::result::{DatabaseErrorKind, Error as DieselError};
 use thiserror::Error;
 
 /// Top-level application error type.
@@ -15,7 +16,18 @@ pub enum AppError {
 
     /// Errors originating from Diesel/database interactions.
     #[error("database error: {0}")]
-    Database(#[from] diesel::result::Error),
+    Database(diesel::result::Error),
+
+    /// Database-level connection issues (e.g., file locked/unavailable).
+    #[error("database connection error: {0}")]
+    DatabaseConnection(String),
+
+    /// Constraint violations surfaced by the database (unique, foreign key, etc.).
+    #[error("database constraint violation ({kind:?}): {detail}")]
+    DatabaseConstraint {
+        kind: DatabaseErrorKind,
+        detail: String,
+    },
 
     /// User attempted to add an alias that already exists.
     #[error("alias `{0}` already exists")]
@@ -32,4 +44,16 @@ pub enum AppError {
     /// Generic catch-all (temporary) for other error sources.
     #[error("{0}")]
     Other(String),
+}
+
+impl From<DieselError> for AppError {
+    fn from(err: DieselError) -> Self {
+        match err {
+            DieselError::DatabaseError(kind, info) => {
+                let detail = info.message().to_string();
+                AppError::DatabaseConstraint { kind, detail }
+            }
+            other => AppError::Database(other),
+        }
+    }
 }
