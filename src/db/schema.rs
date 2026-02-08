@@ -1,3 +1,12 @@
-// Diesel schema placeholder.
-// Run `diesel setup` or `diesel migration run` followed by `diesel print-schema`
-// to populate this file once migrations are in place.
+// @generated automatically by Diesel CLI.
+
+diesel::table! {
+    bookmarks (id) {
+        id -> Integer,
+        alias -> Text,
+        path -> Text,
+        access_count -> Integer,
+        created_at -> BigInt,
+        updated_at -> BigInt,
+    }
+}
