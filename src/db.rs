@@ -101,6 +101,16 @@ impl Database {
             .context("failed listing bookmarks")
     }
 
+    /// Return all bookmarks ordered by descending access count, then alias.
+    pub fn list_bookmarks_by_frequency(&mut self) -> Result<Vec<Bookmark>> {
+        use schema::bookmarks::dsl;
+
+        dsl::bookmarks
+            .order((dsl::access_count.desc(), dsl::alias.asc()))
+            .load::<Bookmark>(self.conn())
+            .context("failed listing bookmarks by frequency")
+    }
+
     /// Update alias and/or path for a bookmark; returns the updated row when it exists.
     pub fn update_bookmark(
         &mut self,
